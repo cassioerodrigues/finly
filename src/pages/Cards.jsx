@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Icon } from '../components/icons.jsx';
+import Icon from '../components/icons.jsx';
 import { cls, Amount, CatDot, Chip, Segmented } from '../components/ui.jsx';
 import { cards, transactions, categories, BRLn } from '../data/data.js';
 
