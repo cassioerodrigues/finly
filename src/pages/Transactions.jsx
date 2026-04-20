@@ -1,10 +1,21 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Icon from '../components/icons.jsx';
 import { Amount, Segmented, CatDot, Chip } from '../components/ui.jsx';
-import { transactions, categories, accounts, cards } from '../data/data.js';
+import { get } from '../api/client.js';
 
 // Transactions view — list with filters
 const Transactions = () => {
+  const [transactions, setTransactions] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [cards, setCards] = useState([]);
+  useEffect(() => {
+    get('/transactions').then(r => setTransactions(r.data ?? []));
+    get('/categories').then(r => setCategories(r.data ?? []));
+    get('/accounts').then(r => setAccounts(r.data ?? []));
+    get('/cards').then(r => setCards(r.data ?? []));
+  }, []);
+
   const [q, setQ] = useState('');
   const [kind, setKind] = useState('all'); // all | in | out
   const [cat, setCat] = useState('all');
@@ -16,11 +27,11 @@ const Transactions = () => {
       if (q && !t.desc.toLowerCase().includes(q.toLowerCase())) return false;
       if (kind === 'in' && t.amount < 0) return false;
       if (kind === 'out' && t.amount >= 0) return false;
-      if (cat !== 'all' && t.cat !== cat) return false;
-      if (src !== 'all' && t.acc !== src && t.card !== src) return false;
+      if (cat !== 'all' && String(t.category_id) !== cat) return false;
+      if (src !== 'all' && t.account_id !== src && t.card_id !== src) return false;
       return true;
     });
-  }, [q, kind, cat, src]);
+  }, [q, kind, cat, src, transactions]);
 
   // group by date
   const groups = useMemo(() => {
@@ -82,10 +93,10 @@ const Transactions = () => {
         <select value={cat} onChange={e => setCat(e.target.value)} className="sel">
           <option value="all">Todas categorias</option>
           <optgroup label="Despesas">
-            {Object.entries(categories).filter(([,c])=>c.kind==='out').map(([k,c])=><option key={k} value={k}>{c.label}</option>)}
+            {categories.filter(c => c.kind === 'out').map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
           </optgroup>
           <optgroup label="Receitas">
-            {Object.entries(categories).filter(([,c])=>c.kind==='in').map(([k,c])=><option key={k} value={k}>{c.label}</option>)}
+            {categories.filter(c => c.kind === 'in').map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
           </optgroup>
         </select>
         <select value={src} onChange={e => setSrc(e.target.value)} className="sel">
@@ -115,24 +126,23 @@ const Transactions = () => {
               </div>
               <div className="tx-list">
                 {items.map(t => {
-                  const c = categories[t.cat];
-                  const source = t.card ? cards.find(x=>x.id===t.card) : accounts.find(x=>x.id===t.acc);
+                  const c = categories.find(x => x.id === t.category_id);
+                  const source = t.card_id ? cards.find(x=>x.id===t.card_id) : accounts.find(x=>x.id===t.account_id);
                   return (
                     <div key={t.id} className="tx-row">
-                      <CatDot cat={t.cat} size={32}/>
+                      <CatDot cat={c?.key} size={32}/>
                       <div className="tx-desc">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <span style={{ fontSize: 13.5, fontWeight: 500 }}>{t.desc}</span>
                           {t.recurring && <Chip tone="mute" size="xs"><Icon name="repeat" size={10}/> Recorrente</Chip>}
-                          {t.splitWith && <Chip tone="info" size="xs"><Icon name="split" size={10}/> Dividido</Chip>}
                           {t.installments && t.installments !== '1/1' && <Chip tone="mute" size="xs">{t.installments}</Chip>}
-                          {t.transferTo && <Chip tone="mute" size="xs"><Icon name="swap" size={10}/> Transferência</Chip>}
+                          {t.transfer_to && <Chip tone="mute" size="xs"><Icon name="swap" size={10}/> Transferência</Chip>}
                           {t.tags && t.tags.map(tag => <Chip key={tag} size="xs">#{tag}</Chip>)}
                         </div>
                         <div className="tx-meta">
-                          <Chip size="xs">{c.label}</Chip>
+                          <Chip size="xs">{c?.label}</Chip>
                           <span>·</span>
-                          <span>{source ? (t.card ? source.name : `${source.bank} · ${source.name}`) : '—'}</span>
+                          <span>{source ? (t.card_id ? source.name : `${source.bank} · ${source.name}`) : '—'}</span>
                           <span>·</span>
                           <span style={{ fontFamily: 'var(--font-mono)' }}>{t.time} · {t.method}</span>
                         </div>

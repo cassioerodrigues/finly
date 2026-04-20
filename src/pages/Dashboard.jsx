@@ -1,6 +1,8 @@
+import { useState, useEffect } from 'react';
 import Icon from '../components/icons.jsx';
 import { cls, Amount, Chip, CatDot, CashflowChart, CategoryDonut, Avatar } from '../components/ui.jsx';
-import { BRLn, transactions, budgets, cashflow, upcoming, splits, categories, accounts, cards } from '../data/data.js';
+import { BRLn, budgets, cashflow, upcoming, splits } from '../data/data.js';
+import { get } from '../api/client.js';
 
 // Dashboard — 3 layout variations exposed via Tweak
 
@@ -59,7 +61,7 @@ const CashflowCard = () => {
   );
 };
 
-const AccountsCard = () => (
+const AccountsCard = ({ accounts }) => (
   <div className="panel">
     <div className="panel-head">
       <div className="panel-title">Contas</div>
@@ -73,7 +75,7 @@ const AccountsCard = () => (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ fontSize: 13, fontWeight: 600 }}>{a.bank}</span>
               {a.shared && <Chip tone="info" size="xs">Conjunta</Chip>}
-              {a.openBanking && <span title="Open Finance" style={{ color: 'var(--pos)' }}><Icon name="link" size={12}/></span>}
+              {a.open_banking && <span title="Open Finance" style={{ color: 'var(--pos)' }}><Icon name="link" size={12}/></span>}
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 1 }}>
               {a.name} · <span style={{ fontFamily: 'var(--font-mono)' }}>••{a.last4}</span>
@@ -150,7 +152,7 @@ const CategoriesDonut = () => {
   );
 };
 
-const BudgetList = () => (
+const BudgetList = ({ categories }) => (
   <div className="panel">
     <div className="panel-head">
       <div className="panel-title">Orçamentos do mês</div>
@@ -158,14 +160,14 @@ const BudgetList = () => (
     </div>
     <div className="panel-body">
       {budgets.map(b => {
-        const c = categories[b.cat];
+        const c = categories.find(x => x.key === b.cat);
         const pct = Math.min(100, (b.spent / b.limit) * 100);
         const over = b.spent > b.limit * 0.9;
         return (
           <div key={b.cat} style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <CatDot cat={b.cat} size={24}/>
-              <span style={{ fontSize: 13, fontWeight: 500, flex: 1 }}>{c.label}</span>
+              <span style={{ fontSize: 13, fontWeight: 500, flex: 1 }}>{c?.label ?? b.cat}</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text-dim)' }}>
                 R$ {BRLn(b.spent)} <span style={{ opacity: 0.6 }}>/ {BRLn(b.limit)}</span>
               </span>
@@ -233,7 +235,7 @@ const InsightCard = () => (
   </div>
 );
 
-const RecentTxTable = ({ compact = false, limit = 6 }) => (
+const RecentTxTable = ({ compact = false, limit = 6, transactions, categories, accounts, cards }) => (
   <div className="panel">
     <div className="panel-head">
       <div className="panel-title">Movimentações recentes</div>
@@ -251,25 +253,24 @@ const RecentTxTable = ({ compact = false, limit = 6 }) => (
       </thead>
       <tbody>
         {transactions.slice(0, limit).map(t => {
-          const c = categories[t.cat];
-          const src = t.card ? cards.find(x => x.id === t.card) : accounts.find(x => x.id === t.acc);
+          const c = categories.find(x => x.id === t.category_id);
+          const src = t.card_id ? cards.find(x => x.id === t.card_id) : accounts.find(x => x.id === t.account_id);
           return (
             <tr key={t.id}>
               <td>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <CatDot cat={t.cat} size={28}/>
+                  <CatDot cat={c?.key} size={28}/>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}>
                       {t.desc}
                       {t.recurring && <span title="Recorrente" style={{ color: 'var(--text-dim)' }}><Icon name="repeat" size={11}/></span>}
-                      {t.splitWith && <span title={`Dividido com ${t.splitWith.join(', ')}`} style={{ color: 'var(--text-dim)' }}><Icon name="split" size={11}/></span>}
                       {t.installments && <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>{t.installments}</span>}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>{t.time} · {t.method}</div>
                   </div>
                 </div>
               </td>
-              <td><Chip size="xs">{c.label}</Chip></td>
+              <td><Chip size="xs">{c?.label}</Chip></td>
               {!compact && <td><span style={{ fontSize: 12 }}>{src ? (src.bank || src.name) : '—'}</span></td>}
               {!compact && <td><span style={{ fontSize: 12, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>{t.date.split('-').reverse().slice(0,2).join('/')}</span></td>}
               <td style={{ textAlign: 'right' }}><Amount value={t.amount} size={13}/></td>
@@ -283,6 +284,17 @@ const RecentTxTable = ({ compact = false, limit = 6 }) => (
 
 // ---- Dashboard variants
 const Dashboard = ({ layout = 'hybrid', hideBalances = false, setHideBalances, onNew }) => {
+  const [accounts, setAccounts] = useState([]);
+  const [cards, setCards] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [categories, setCategories] = useState([]);
+  useEffect(() => {
+    get('/accounts').then(r => setAccounts(r.data ?? []));
+    get('/cards').then(r => setCards(r.data ?? []));
+    get('/transactions').then(r => setTransactions(r.data ?? []));
+    get('/categories').then(r => setCategories(r.data ?? []));
+  }, []);
+
   const totalBalance = accounts.reduce((s, a) => s + a.balance, 0);
   const totalCardUsed = cards.reduce((s, c) => s + c.used, 0);
   const monthIn = 9724.27;
@@ -291,10 +303,10 @@ const Dashboard = ({ layout = 'hybrid', hideBalances = false, setHideBalances, o
 
   const kpis = (
     <div className="kpi-row">
-      <KPI label="Saldo total" value={`R$ ${BRLn(totalBalance)}`} sub="4 contas" hidden={hideBalances} onToggleHidden={() => setHideBalances(v => !v)} />
+      <KPI label="Saldo total" value={`R$ ${BRLn(totalBalance)}`} sub={`${accounts.length} contas`} hidden={hideBalances} onToggleHidden={() => setHideBalances(v => !v)} />
       <KPI label="Entradas · Abril" value={`R$ ${BRLn(monthIn)}`} delta="+12,4% vs mar" trend="up" hidden={hideBalances} />
       <KPI label="Saídas · Abril" value={`R$ ${BRLn(monthOut)}`} delta="−4,1% vs mar" trend="down" hidden={hideBalances} />
-      <KPI label="Fatura em aberto" value={`R$ ${BRLn(totalCardUsed)}`} sub="3 cartões" hidden={hideBalances} />
+      <KPI label="Fatura em aberto" value={`R$ ${BRLn(totalCardUsed)}`} sub={`${cards.length} cartões`} hidden={hideBalances} />
     </div>
   );
 
@@ -307,12 +319,12 @@ const Dashboard = ({ layout = 'hybrid', hideBalances = false, setHideBalances, o
           <InsightCard />
         </div>
         <div className="dash-grid grid-1-1-1">
-          <AccountsCard />
+          <AccountsCard accounts={accounts} />
           <CategoriesDonut />
           <UpcomingCard />
         </div>
         <div className="dash-grid grid-2-1">
-          <BudgetList />
+          <BudgetList categories={categories} />
           <SplitsCard />
         </div>
       </div>
@@ -325,15 +337,15 @@ const Dashboard = ({ layout = 'hybrid', hideBalances = false, setHideBalances, o
       <div className="dash">
         {kpis}
         <div className="dash-grid grid-3-1">
-          <RecentTxTable limit={10} />
+          <RecentTxTable limit={10} transactions={transactions} categories={categories} accounts={accounts} cards={cards} />
           <InsightCard />
         </div>
         <div className="dash-grid grid-1-1">
           <CashflowCard />
-          <BudgetList />
+          <BudgetList categories={categories} />
         </div>
         <div className="dash-grid grid-1-1-1">
-          <AccountsCard />
+          <AccountsCard accounts={accounts} />
           <UpcomingCard />
           <SplitsCard />
         </div>
@@ -350,11 +362,11 @@ const Dashboard = ({ layout = 'hybrid', hideBalances = false, setHideBalances, o
         <InsightCard />
       </div>
       <div className="dash-grid grid-2-1">
-        <RecentTxTable limit={5} compact />
-        <AccountsCard />
+        <RecentTxTable limit={5} compact transactions={transactions} categories={categories} accounts={accounts} cards={cards} />
+        <AccountsCard accounts={accounts} />
       </div>
       <div className="dash-grid grid-1-1-1">
-        <BudgetList />
+        <BudgetList categories={categories} />
         <UpcomingCard />
         <SplitsCard />
       </div>

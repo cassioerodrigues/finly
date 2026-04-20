@@ -1,19 +1,22 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Icon from '../components/icons.jsx';
 import { cls, Chip, Avatar } from '../components/ui.jsx';
-import { BRLn, accounts } from '../data/data.js';
+import { BRLn } from '../data/data.js';
+import { get } from '../api/client.js';
 import TransferModal from '../components/modals/TransferModal.jsx';
 import ImportModal from '../components/modals/ImportModal.jsx';
 
 // Accounts view — foco em lista + drawer de detalhes + importação OFX/XLSX
 const Accounts = () => {
+  const [accounts, setAccounts] = useState([]);
+  useEffect(() => { get('/accounts').then(r => setAccounts(r.data ?? [])); }, []);
   const [showTransfer, setShowTransfer] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [detailId, setDetailId] = useState(null);
 
   const totalPatrimonio = accounts.reduce((s, a) => s + a.balance, 0);
   const sharedCount = accounts.filter(a => a.shared).length;
-  const obCount = accounts.filter(a => a.openBanking).length;
+  const obCount = accounts.filter(a => a.open_banking).length;
   const manualCount = accounts.length - obCount;
 
   return (
@@ -99,7 +102,7 @@ const Accounts = () => {
                 </td>
                 <td><span style={{ fontSize: 12, color: 'var(--text-dim)' }}>{a.type}</span></td>
                 <td>
-                  {a.openBanking ? (
+                  {a.open_banking ? (
                     <Chip tone="pos" size="xs"><Icon name="link" size={10}/> Open Finance</Chip>
                   ) : (
                     <Chip tone="mute" size="xs"><Icon name="copy" size={10}/> Importação manual</Chip>
@@ -107,7 +110,7 @@ const Accounts = () => {
                 </td>
                 <td>
                   <span style={{ fontSize: 12, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>
-                    {a.openBanking ? 'há 4 min' : 'há 2 dias'}
+                    {a.open_banking ? 'há 4 min' : 'há 2 dias'}
                   </span>
                 </td>
                 <td style={{ textAlign: 'right' }}>
@@ -203,14 +206,14 @@ const AccountDrawer = ({ acc, onClose, onTransfer, onImport }) => {
           <div className="drawer-field">
             <span>Origem dos dados</span>
             <span>
-              {acc.openBanking ? <Chip tone="pos" size="xs"><Icon name="link" size={10}/> Open Finance</Chip>
+              {acc.open_banking ? <Chip tone="pos" size="xs"><Icon name="link" size={10}/> Open Finance</Chip>
                                : <Chip tone="mute" size="xs">Importação manual</Chip>}
             </span>
           </div>
           <div className="drawer-field">
-            <span>Última sincronização</span><span style={{ fontFamily: 'var(--font-mono)' }}>{acc.openBanking ? 'há 4 min' : 'há 2 dias'}</span>
+            <span>Última sincronização</span><span style={{ fontFamily: 'var(--font-mono)' }}>{acc.open_banking ? 'há 4 min' : 'há 2 dias'}</span>
           </div>
-          {acc.openBanking && (
+          {acc.open_banking && (
             <div className="drawer-field">
               <span>Consentimento expira</span><span style={{ fontFamily: 'var(--font-mono)' }}>22/jul/2026</span>
             </div>
@@ -223,7 +226,7 @@ const AccountDrawer = ({ acc, onClose, onTransfer, onImport }) => {
 
           <div className="drawer-actions">
             <button className="btn btn-ghost" onClick={onTransfer}><Icon name="swap" size={14}/> Transferir</button>
-            {acc.openBanking
+            {acc.open_banking
               ? <button className="btn btn-ghost"><Icon name="refresh" size={14}/> Sincronizar</button>
               : <button className="btn btn-primary" onClick={onImport}><Icon name="copy" size={14}/> Importar extrato</button>}
           </div>

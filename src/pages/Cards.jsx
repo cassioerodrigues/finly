@@ -1,19 +1,34 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Icon from '../components/icons.jsx';
 import { cls, Amount, CatDot, Chip, Segmented } from '../components/ui.jsx';
-import { cards, transactions, categories, BRLn } from '../data/data.js';
+import { BRLn } from '../data/data.js';
+import { get } from '../api/client.js';
 
 // Cards / Faturas view
 const Cards = () => {
-  const [activeCard, setActiveCard] = useState(cards[0].id);
+  const [cards, setCards] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [activeCard, setActiveCard] = useState(null);
+  useEffect(() => {
+    get('/cards').then(r => {
+      const list = r.data ?? [];
+      setCards(list);
+      if (list.length && !activeCard) setActiveCard(list[0].id);
+    });
+    get('/transactions').then(r => setTransactions(r.data ?? []));
+    get('/categories').then(r => setCategories(r.data ?? []));
+  }, []);
+
   const card = cards.find(c => c.id === activeCard);
 
-  const cardTxs = transactions.filter(t => t.card === activeCard);
+  const cardTxs = transactions.filter(t => t.card_id === activeCard);
   const total = cardTxs.reduce((s, t) => s + t.amount, 0);
-  const byCat = {};
-  cardTxs.forEach(t => { byCat[t.cat] = (byCat[t.cat] || 0) + Math.abs(t.amount); });
-  const topCats = Object.entries(byCat).sort((a,b) => b[1]-a[1]).slice(0, 4);
+  const byCatId = {};
+  cardTxs.forEach(t => { if (t.category_id) byCatId[t.category_id] = (byCatId[t.category_id] || 0) + Math.abs(t.amount); });
+  const topCats = Object.entries(byCatId).sort((a,b) => b[1]-a[1]).slice(0, 4);
 
+  if (!card) return null;
   const pct = (card.used / card.limit) * 100;
 
   return (
@@ -58,12 +73,12 @@ const Cards = () => {
         <div className="panel">
           <div className="panel-head" style={{ padding: '18px 20px' }}>
             <div>
-              <div className="panel-sub">Fatura atual · fecha {String(card.closingDay).padStart(2,'0')}/abr</div>
+              <div className="panel-sub">Fatura atual · fecha {String(card.closing_day).padStart(2,'0')}/abr</div>
               <div style={{ fontFamily: 'var(--font-display)', fontSize: 28, fontWeight: 600, letterSpacing: '-0.025em', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
                 R$ {BRLn(card.used)}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
-                Vencimento <b style={{ color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>{String(card.dueDay).padStart(2,'0')}/abr</b> · em 10 dias
+                Vencimento <b style={{ color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>{String(card.due_day).padStart(2,'0')}/abr</b> · em 10 dias
               </div>
             </div>
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
@@ -87,14 +102,15 @@ const Cards = () => {
             <div className="panel-title">Top categorias desta fatura</div>
           </div>
           <div style={{ padding: '4px 16px 16px' }}>
-            {topCats.map(([k, v]) => {
-              const c = categories[k];
+            {topCats.map(([cidStr, v]) => {
+              const cid = Number(cidStr);
+              const c = categories.find(x => x.id === cid);
               const p = (v / Math.abs(total)) * 100;
               return (
-                <div key={k} style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
+                <div key={cid} style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <CatDot cat={k} size={24}/>
-                    <span style={{ fontSize: 13, fontWeight: 500, flex: 1 }}>{c.label}</span>
+                    <CatDot cat={c?.key} size={24}/>
+                    <span style={{ fontSize: 13, fontWeight: 500, flex: 1 }}>{c?.label}</span>
                     <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>R$ {BRLn(v)}</span>
                   </div>
                   <div style={{ marginTop: 6, height: 3, background: '#F0EFEA', borderRadius: 2, overflow: 'hidden' }}>
@@ -140,12 +156,12 @@ const Cards = () => {
             </thead>
             <tbody>
               {cardTxs.map(t => {
-                const c = categories[t.cat];
+                const c = categories.find(x => x.id === t.category_id);
                 return (
                   <tr key={t.id}>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <CatDot cat={t.cat} size={28}/>
+                        <CatDot cat={c?.key} size={28}/>
                         <div>
                           <div style={{ fontSize: 13, fontWeight: 500 }}>
                             {t.desc}
@@ -155,7 +171,7 @@ const Cards = () => {
                         </div>
                       </div>
                     </td>
-                    <td><Chip size="xs">{c.label}</Chip></td>
+                    <td><Chip size="xs">{c?.label}</Chip></td>
                     <td><span style={{ fontSize: 12, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>{t.installments || '—'}</span></td>
                     <td><span style={{ fontSize: 12, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>{t.date.split('-').reverse().slice(0,2).join('/')}</span></td>
                     <td style={{ textAlign: 'right' }}><Amount value={t.amount} size={13}/></td>
