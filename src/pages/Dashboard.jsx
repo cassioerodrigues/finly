@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Icon from '../components/icons.jsx';
-import { cls, Amount, Chip, CatDot, CashflowChart, CategoryDonut } from '../components/ui.jsx';
-import { BRL, BRLn, transactions, budgets, cashflow, upcoming, splits, categories, accounts } from '../data/data.js';
+import { cls, Amount, Chip, CatDot, CashflowChart, CategoryDonut, Avatar } from '../components/ui.jsx';
+import { BRL, BRLn, transactions, budgets, cashflow, upcoming, splits, categories, accounts, cards } from '../data/data.js';
 
 // Dashboard — 3 layout variations exposed via Tweak
 
